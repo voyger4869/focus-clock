@@ -117,7 +117,7 @@ npm run dist        # 生成 NSIS 安装包 + portable 便携版，产物在 dis
 
 ## 📦 版本
 
-最新版本：**v1.6.3**（最新 APK 见 [releases/](./releases/) 目录）
+最新版本：**v1.6.9**（最新 APK 见 [releases/](./releases/) 目录）
 
 完整版本历史与安装包请前往 [GitHub Releases](../../releases) 下载。
 

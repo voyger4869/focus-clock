@@ -206,6 +206,7 @@ public class MainActivity extends Activity {
                         intent.putExtra("taskId", o.optString("taskId", ""));
                         intent.putExtra("startedAt", o.optLong("startedAt", 0));
                         intent.putExtra("total", o.optLong("total", 0));
+                        intent.putExtra("notify", o.optBoolean("notify", true));
                     }
                     // 只有"开始计时"才需要前台服务保活。
                     // pause/cancel 会立即停止服务，若用 startForegroundService

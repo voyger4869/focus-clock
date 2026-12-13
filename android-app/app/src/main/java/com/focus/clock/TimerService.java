@@ -51,6 +51,7 @@ public class TimerService extends Service {
     private String taskId = "";
     private long startedAt = 0;
     private long totalSec = 0;
+    private boolean notifyEnabled = true;
     private boolean active = false;
     private boolean inForeground = false;
     private boolean stopping = false;
@@ -80,7 +81,8 @@ public class TimerService extends Service {
             String tid = intent.getStringExtra("taskId");
             long sat = intent.getLongExtra("startedAt", 0);
             long tot = intent.getLongExtra("total", 0);
-            start(m, e, t, tid, sat, tot);
+            boolean notify = intent.getBooleanExtra("notify", true);
+            start(m, e, t, tid, sat, tot, notify);
         } else if ("pause".equals(action)) {
             // 通知按钮「暂停」→ 通知 JS 端执行暂停
             dispatchCommandToJs("pause");
@@ -116,13 +118,14 @@ public class TimerService extends Service {
         } catch (Exception ignored) {}
     }
 
-    private void start(String m, long e, String t, String tid, long sat, long tot) {
+    private void start(String m, long e, String t, String tid, long sat, long tot, boolean notify) {
         this.mode = (m == null) ? "focus" : m;
         this.endAt = e;
         this.taskName = (t == null) ? "" : t;
         this.taskId = (tid == null) ? "" : tid;
         this.startedAt = sat;
         this.totalSec = tot;
+        this.notifyEnabled = notify;
         this.stopping = false;
         this.active = true;
         this.lastNotifyUpdate = 0;
@@ -243,7 +246,7 @@ public class TimerService extends Service {
         }
 
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
+        if (nm != null && notifyEnabled) {
             Intent openIntent = new Intent(this, MainActivity.class);
             openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent contentIntent = PendingIntent.getActivity(
@@ -275,7 +278,9 @@ public class TimerService extends Service {
             nm.notify(NOTIFICATION_DONE_ID, builder.build());
         }
 
-        playCompletionTone();
+        if (notifyEnabled) {
+            playCompletionTone();
+        }
         // 记录完成事件到 SharedPreferences，供 JS 端补记 session（后台无记录修复）
         recordCompletion();
         // 延迟停止服务，确保提示音播完
