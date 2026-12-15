@@ -1548,6 +1548,7 @@ function playAlertSound(){
 
 /* ============ 计时器逻辑 ============ */
 let tickInterval = null;
+let autoNextTimer = null;   // 自动衔接下一轮的延迟定时器句柄（可取消）
 
 function getModeSec(mode){
   if(mode==='focus') return state.settings.focusMin*60;
@@ -1647,8 +1648,10 @@ function setMode(mode){
   state.running = false;
   state.paused = false;
   clearInterval(tickInterval);
+  tickInterval = null;
   // 防御性取消原生层计时：确保通知栏/前台服务不会残留上一个计时的通知
   notifyNativeTimer('cancel', {});
+  cancelAutoNext();
   if(mode === 'stopwatch'){
     state.stopwatchSec = 0;
     state.total = 0;
@@ -1688,6 +1691,8 @@ function setFunc(func){
 function startTimer(){
   state.running = true;
   state.paused = false;
+  // 手动开始（含暂停恢复）时，取消任何待执行的自动衔接，避免冲突
+  cancelAutoNext();
   // 时间戳基准：记录目标结束时间，后台/锁屏恢复后能自动追平
   const now = Date.now();
   if(state.mode === 'stopwatch'){
@@ -1841,10 +1846,27 @@ window.__nativeCmd = function(cmd){
   try{ runNativeCommand(cmd); }catch(e){}
 };
 
+// 取消待执行的「自动衔接下一轮」定时器（用户手动暂停/跳过/结束/重置时调用）
+function cancelAutoNext(){
+  if(autoNextTimer){
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
+
 function pauseTimer(){
   state.running = false;
   state.paused = true;
   clearInterval(tickInterval);
+  tickInterval = null;
+  // 暂停时冻结剩余时间（用当前精确剩余覆盖近似值），并清掉 endAt，
+  // 避免恢复时用旧的 endAt 计算导致"立即归零/卡死"。
+  if(state.mode !== 'stopwatch' && state.endAt){
+    const remain = Math.round((state.endAt - Date.now())/1000);
+    state.remaining = remain > 0 ? remain : 0;
+  }
+  state.endAt = 0;
+  cancelAutoNext();
   persistTimerState();
   updateControls();
   renderDurationCtrl();
@@ -1855,6 +1877,7 @@ function resetTimer(){
   state.running = false;
   state.paused = false;
   clearInterval(tickInterval);
+  tickInterval = null;
   if(state.mode === 'stopwatch'){
     state.stopwatchSec = 0;
     state.remaining = 0;
@@ -1862,6 +1885,7 @@ function resetTimer(){
     state.remaining = state.total;
     state.endAt = 0;
   }
+  cancelAutoNext();
   persistTimerState();
   updateClock();
   updateControls();
@@ -1871,20 +1895,24 @@ function resetTimer(){
 
 function finishTimer(){
   // 提前结束：记录已专注时长
+  cancelAutoNext();
   completeSession(true);
 }
 
 function discardTimer(){
-  // 跳过：不记录，直接结束本轮并进入下一模式
+  // 跳过：不记录，直接结束本轮并进入下一模式（不计入完成的番茄数）
   clearInterval(tickInterval);
+  tickInterval = null;
   state.running = false;
   state.paused = false;
+  cancelAutoNext();
   notifyNativeTimer('cancel', {});
   if(state.mode === 'focus'){
     if(state.modeGroup === 'pomodoro'){
-      // 番茄钟：跳过当前番茄，进入休息（计入轮次，但不算完成记录）
-      state.pomoRound++;
-      setMode((state.pomoRound % 4 === 0) ? 'longbreak' : 'break');
+      // 番茄钟：跳过当前番茄 → 只进短休息。
+      // 跳过不计入 pomoRound，长休息只能靠真正连续完成 4 个番茄触发，
+      // 避免"连续跳过"偷懒也能解锁长休息。
+      setMode('break');
     } else {
       // 专注功能：跳过即重置回本轮时长
       setMode('focus');
@@ -1894,7 +1922,7 @@ function discardTimer(){
     state.remaining = 0;
     setMode('stopwatch');
   } else {
-    // 休息阶段跳过 → 回到专注
+    // 休息阶段跳过 → 回到专注（不改变已完成番茄数）
     if(state.mode === 'longbreak') state.pomoRound = 0;
     setMode('focus');
   }
@@ -1925,9 +1953,11 @@ function tick(){
 
 function completeSession(skipped){
   clearInterval(tickInterval);
+  tickInterval = null;
   state.running = false;
   state.paused = false;
   state.endAt = 0;
+  cancelAutoNext();
   // 本轮结束，清除持久化的运行态（进入下一阶段时 setMode/startTimer 会重新持久化）
   persistTimerState();
   playAlertSound();
@@ -1959,9 +1989,12 @@ function completeSession(skipped){
       showToast(`专注时长不足 ${Math.round(minSec/60)} 分钟，未计入统计`, 2200);
     }
     if(state.modeGroup === 'pomodoro'){
-      // 番茄钟：专注结束进入休息（每4个番茄一次长休息）
-      state.pomoRound++;
-      const nextMode = (state.pomoRound % 4 === 0) ? 'longbreak' : 'break';
+      // 番茄钟：专注结束进入休息。只有"自然完成"（非提前结束/跳过）的番茄才推进轮次，
+      // 每完成 4 个番茄进入一次长休息；提前结束不计入完成数，只进短休息。
+      if(!skipped){
+        state.pomoRound++;
+      }
+      const nextMode = (state.pomoRound > 0 && state.pomoRound % 4 === 0) ? 'longbreak' : 'break';
       setMode(nextMode);
     } else {
       // 专注功能：单次专注结束即停，重置为本轮时长，不自动接休息
@@ -2010,7 +2043,9 @@ function completeSession(skipped){
   // （专注/正计时功能不自动衔接；跳过/提前结束也不自动）
   if(!skipped && state.modeGroup === 'pomodoro' && state.settings.autoNext){
     // 稍作延迟后自动开始，让结束提示音/通知先完成
-    setTimeout(()=>{
+    cancelAutoNext(); // 先清掉可能残留的旧定时器，避免重复衔接
+    autoNextTimer = setTimeout(()=>{
+      autoNextTimer = null;
       if(!state.running && !state.paused){
         startTimer();
       }

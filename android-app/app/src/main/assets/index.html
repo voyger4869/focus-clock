@@ -118,6 +118,7 @@ body{
   transition:.15s;
 }
 .mode-pill.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.mode-pill.disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
 .task-chip{
   display:inline-flex;align-items:center;gap:8px;
   padding:6px 14px;border-radius:20px;font-size:13px;
@@ -321,7 +322,18 @@ body{
 /* 任务列表 */
 .section-title{font-size:13px;color:var(--text-dim);margin:18px 0 10px;display:flex;justify-content:space-between;align-items:center}
 .section-title button{background:none;border:none;color:var(--accent);font-size:12px;cursor:pointer}
-.section-actions{display:flex;gap:12px}
+.section-actions{display:flex;gap:12px;align-items:center}
+.export-wrap{position:relative}
+.export-menu{
+  position:absolute;right:0;top:calc(100% + 6px);min-width:220px;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:10px;
+  box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:50;overflow:hidden;padding:4px;
+}
+.export-menu button{
+  display:block;width:100%;text-align:left;color:var(--text) !important;
+  padding:10px 12px;font-size:13px;border-radius:7px;cursor:pointer;
+}
+.export-menu button:hover{background:var(--surface-3)}
 .task-list{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto}
 .task-item{
   display:flex;align-items:center;gap:10px;padding:9px 11px;
@@ -358,6 +370,21 @@ body{
 .chart-title::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent)}
 .chart-box.dragging{opacity:.5;outline:2px dashed var(--accent);outline-offset:2px}
 .chart-box[data-panel="cards"]{margin-bottom:12px}
+.summary-tabs{margin-left:auto;display:flex;gap:4px}
+.summary-tabs .summary-tab{
+  background:none;border:none;color:var(--text-faint);font-size:12px;cursor:pointer;
+  padding:4px 10px;border-radius:7px;
+}
+.summary-tabs .summary-tab.active{background:var(--accent);color:#fff}
+.summary-insight{font-size:13px;line-height:1.7;color:var(--text)}
+.summary-insight strong{color:var(--accent)}
+.summary-mini-grid{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.summary-chip{
+  background:var(--bg);border:1px solid var(--border);border-radius:10px;
+  padding:8px 12px;display:flex;flex-direction:column;gap:2px;min-width:72px;flex:1;
+}
+.summary-chip .sc-num{font-size:18px;font-weight:700;color:var(--text)}
+.summary-chip .sc-label{font-size:11px;color:var(--text-dim)}
 
 /* 统计看板布局管理 */
 .panel-layout-hint{font-size:11px;color:var(--text-faint);margin-bottom:10px}
@@ -684,6 +711,14 @@ body{
   display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:.15s;
 }
 .habit-check.done{background:var(--accent);border-color:var(--accent);color:#14151c}
+.habit-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.habit-edit,.habit-del{
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-dim);
+  width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:13px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;transition:.15s;
+}
+.habit-edit:hover{color:var(--accent);border-color:var(--accent)}
+.habit-del:hover{color:var(--accent-2);border-color:var(--accent-2)}
 
 /* 专注模式（沉浸） */
 body.immersive .app{max-width:none;width:100%;height:100vh;height:100dvh;border:none;border-radius:0;box-shadow:none}
@@ -911,6 +946,16 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
     <div class="stat-empty" id="statEmpty" style="display:none">
       还没有专注数据，完成第一个番茄后这里会展示你的专注分析
     </div>
+    <div class="chart-box" data-panel="summary" id="summaryBox">
+      <div class="chart-title">
+        专注总结
+        <span class="summary-tabs">
+          <button class="summary-tab active" data-summary="week">本周</button>
+          <button class="summary-tab" data-summary="month">本月</button>
+        </span>
+      </div>
+      <div id="summaryBody"></div>
+    </div>
     <div class="stat-cards" data-panel="cards">
       <div class="stat-card accent">
         <div class="stat-ic">☀&#xFE0E;</div>
@@ -1033,7 +1078,14 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
       <span>专注记录</span>
       <span class="section-actions">
         <button id="btnImport">导入</button>
-        <button id="btnExport">导出数据</button>
+        <div class="export-wrap" id="exportWrap">
+          <button id="btnExport">导出数据 ▾</button>
+          <div class="export-menu" id="exportMenu" style="display:none">
+            <button data-export="json">JSON 备份（可导入恢复）</button>
+            <button data-export="csv">CSV 明细（Excel 打开）</button>
+            <button data-export="report">周报 Markdown（可读总结）</button>
+          </div>
+        </div>
       </span>
     </div>
     <div id="historyList"></div>
@@ -1059,9 +1111,16 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
     </div>
     <div class="setting-group">
       <h3>音效与声音</h3>
-      <div class="setting-toggle" style="border-bottom:none">
-        <span>专注结束提示音</span>
+      <div class="setting-toggle">
+        <span>结束提示音</span>
         <label class="switch"><input type="checkbox" id="toggleAlert"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="setting-toggle" style="border-bottom:none">
+        <span>系统通知</span>
+        <label class="switch"><input type="checkbox" id="toggleNotify"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="sync-note" style="margin:10px 0 0;font-size:12px;color:var(--text-faint)">
+        开启「系统通知」后，计时结束即使应用在后台或锁屏，也会像收到消息一样弹出通知提醒。
       </div>
     </div>
     <div class="setting-group">
@@ -1070,9 +1129,20 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
         <span>番茄钟自动循环</span>
         <label class="switch"><input type="checkbox" id="toggleAutoNext"><span class="track"><span class="thumb"></span></span></label>
       </div>
-      <div class="setting-toggle" style="border-bottom:none">
+      <div class="setting-toggle">
         <span>每日目标（分钟）</span>
         <input type="number" id="inputDailyGoal" min="0" max="1440" step="5" placeholder="0 表示不设目标" style="width:80px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 8px;font-size:13px;text-align:center">
+      </div>
+      <div class="setting-toggle" style="border-bottom:none">
+        <span>最短记录时长</span>
+        <select id="selectMinRecord" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 8px;font-size:13px">
+          <option value="0">不限制</option>
+          <option value="3">3 分钟</option>
+          <option value="5">5 分钟</option>
+        </select>
+      </div>
+      <div class="sync-note" style="margin:8px 0 0;font-size:12px;color:var(--text-faint)">
+        不足此时长的专注不会保存到统计（用于过滤误触或过短的记录）。
       </div>
     </div>
     <div class="setting-group">
@@ -1122,30 +1192,30 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
         <div class="sync-section-title">① 本机发起配对</div>
         <button class="btn btn-primary btn-block" id="btnGenPair">生成配对码</button>
         <div class="sync-code-box" id="syncCodeBox" style="display:none">
-          <div class="sync-code-label">请把这段配对码发给另一台设备</div>
-          <textarea id="syncCodeOut" readonly rows="4" wrap="off"></textarea>
-          <button class="btn btn-ghost btn-block" id="btnCopyCode">复制配对码</button>
+          <div class="sync-code-label">配对码已生成并复制，请发给另一台设备</div>
+          <textarea id="syncCodeOut" readonly rows="3" wrap="off"></textarea>
+          <button class="btn btn-ghost btn-block" id="btnCopyCode">重新复制</button>
         </div>
         <div class="sync-code-hint" id="syncAnswerHint" style="display:none">
-          连接进行中：请在下方输入框粘贴对方返回的「回执码」
+          等待对方连接中… 对方会发回一段「验证码」，自动粘贴后即可完成连接
         </div>
       </div>
       <div class="sync-divider"><span>或</span></div>
       <div class="sync-section">
         <div class="sync-section-title">② 加入对方（粘贴配对码）</div>
-        <textarea id="syncPairInput" rows="4" wrap="off" placeholder="粘贴对方发来的配对码"></textarea>
+        <textarea id="syncPairInput" rows="3" wrap="off" placeholder="粘贴对方发来的配对码，自动连接"></textarea>
         <button class="btn btn-block" id="btnJoinPair">连接</button>
         <div class="sync-code-box" id="syncAnswerBox" style="display:none">
-          <div class="sync-code-label">连接成功，请把这段「回执码」发给发起方完成配对</div>
-          <textarea id="syncAnswerOut" readonly rows="4" wrap="off"></textarea>
-          <button class="btn btn-ghost btn-block" id="btnCopyAnswer">复制回执码</button>
+          <div class="sync-code-label">已生成验证码并自动复制，请发给发起方完成配对</div>
+          <textarea id="syncAnswerOut" readonly rows="3" wrap="off"></textarea>
+          <button class="btn btn-ghost btn-block" id="btnCopyAnswer">重新复制</button>
         </div>
       </div>
       <div class="sync-note">
         <div class="sync-note-title">说明</div>
         <ul>
           <li>两台设备需连接同一局域网（WiFi），全程点对点、无服务器</li>
-          <li>配对码通过微信/QQ/隔空投递等任意方式在两台设备间传递即可</li>
+          <li>配对码和验证码通过微信/QQ/隔空投递等任意方式传递即可</li>
           <li>配对成功后数据自动合并并按任务/记录去重，不会丢失、不会重复</li>
           <li>之后任一方新增或修改，另一端会实时自动同步</li>
         </ul>
@@ -1183,10 +1253,10 @@ textarea#syncPairInput, textarea#syncCodeOut, textarea#syncAnswerOut{
   </div>
 </div>
 
-<!-- 新建习惯弹窗 -->
+<!-- 新建/编辑习惯弹窗 -->
 <div class="modal-mask" id="habitModal">
   <div class="modal">
-    <h3>新建打卡习惯</h3>
+    <h3 id="habitModalTitle">新建打卡习惯</h3>
     <input type="text" id="habitNameInput" placeholder="习惯名称，如：晨跑、阅读、早睡…">
     <div class="modal-actions">
       <button class="btn btn-ghost" id="btnHabitCancel">取消</button>
@@ -1239,6 +1309,7 @@ const TASK_COLORS = ['#7aa2f7','#bb9af7','#f7768e','#9ece6a','#e0af68','#7dcfff'
 
 // 统计看板面板元数据（key 与 DOM data-panel 一一对应）
 const STATS_PANELS = [
+  {key:'summary', name:'专注总结'},
   {key:'cards',   name:'指标卡片'},
   {key:'weekly',  name:'最近 7 天专注时长'},
   {key:'trend',   name:'近 30 天趋势'},
@@ -1393,9 +1464,10 @@ let state = {
   settings: load('settings', {
     clock:'ring', theme:'tokyo',
     focusMin:25, breakMin:5, longMin:15,
-    sound:true, alert:true,
+    sound:true, alert:true, notify:true,  // alert=提示音，notify=系统通知
     autoNext:false,             // 自动衔接下一轮
     dailyGoal:0,                // 每日目标（专注分钟数，0=未设置）
+    minRecordMin:0,             // 最短记录时长（分钟）：不足此时长的专注不保存统计，0=不限制
     unlocked: [],               // 旧版已解锁成就 key（保留用于迁移）
     achievements: {},           // 新版成就状态 {key: {level, count}}
   }),
@@ -1408,6 +1480,7 @@ let state = {
   total: 25*60,
   pomoRound: 0,           // 番茄钟当前循环内已完成的番茄数（0-3）
   stopwatchSec: 0, // 正计时累计秒数
+  stopwatchStartAt: 0, // 正计时开始时间戳
 };
 
 // 日历当前查看的月份（年月），默认当前月
@@ -1475,6 +1548,7 @@ function playAlertSound(){
 
 /* ============ 计时器逻辑 ============ */
 let tickInterval = null;
+let autoNextTimer = null;   // 自动衔接下一轮的延迟定时器句柄（可取消）
 
 function getModeSec(mode){
   if(mode==='focus') return state.settings.focusMin*60;
@@ -1574,6 +1648,10 @@ function setMode(mode){
   state.running = false;
   state.paused = false;
   clearInterval(tickInterval);
+  tickInterval = null;
+  // 防御性取消原生层计时：确保通知栏/前台服务不会残留上一个计时的通知
+  notifyNativeTimer('cancel', {});
+  cancelAutoNext();
   if(mode === 'stopwatch'){
     state.stopwatchSec = 0;
     state.total = 0;
@@ -1582,6 +1660,7 @@ function setMode(mode){
     state.total = getModeSec(mode);
     state.remaining = state.total;
   }
+  persistTimerState();
   updateModePills();
   updatePomoStrip();
   updateClock();
@@ -1591,6 +1670,11 @@ function setMode(mode){
 
 // 切换三大功能（专注 / 番茄钟 / 正计时）
 function setFunc(func){
+  // 计时中或暂停中锁定功能切换，避免误触导致计时中断
+  if(state.running || state.paused){
+    showToast('计时进行中，请先暂停或结束再切换', 2200);
+    return;
+  }
   state.modeGroup = func;
   if(func === 'pomodoro'){
     state.pomoRound = 0;          // 从新的一组番茄开始
@@ -1607,6 +1691,8 @@ function setFunc(func){
 function startTimer(){
   state.running = true;
   state.paused = false;
+  // 手动开始（含暂停恢复）时，取消任何待执行的自动衔接，避免冲突
+  cancelAutoNext();
   // 时间戳基准：记录目标结束时间，后台/锁屏恢复后能自动追平
   const now = Date.now();
   if(state.mode === 'stopwatch'){
@@ -1617,6 +1703,7 @@ function startTimer(){
   state.startedAt = now;              // 本轮开始时刻（供后台补记）
   state.currentTotal = state.total;   // 本轮总时长（供后台补记）
   tickInterval = setInterval(tick, 250);
+  persistTimerState();
   updateControls();
   renderDurationCtrl();
   // 通知原生层：开始计时（用于后台计时 + 通知）
@@ -1640,6 +1727,7 @@ function getNativeTimerPayload(){
     remaining: state.remaining,
     startedAt: state.startedAt || Date.now(),
     total: state.currentTotal || state.total || 0,
+    notify: state.settings.notify !== false,  // 系统通知开关
     taskId: state.currentTaskId || '',
     taskName: (function(){
       if(mode==='focus'){
@@ -1661,6 +1749,8 @@ function notifyNativeTimer(action, payload){
 
 // PC 端（Electron）结束通知：走 preload 暴露的 electronAPI.notify
 function notifyDesktopCompletion(){
+  // 系统通知开关关闭则不发
+  if(state.settings.notify === false) return;
   try{
     if(window.electronAPI && typeof window.electronAPI.notify === 'function'){
       let title, body;
@@ -1696,14 +1786,24 @@ function consumeNativeCompletions(){
       if(!ev || ev.mode !== 'focus') return;       // 只补记专注
       const dur = ev.durationSec || 0;
       if(dur <= 0) return;
-      // 去重：同一 startedAt+durationSec 已存在则跳过
-      const dup = state.sessions.some(s=>
-        s.startedAt === ev.startedAt && s.durationSec === dur);
+      // 最短记录时长过滤：不足阈值的补记也不保存
+      const minSec = (state.settings.minRecordMin || 0) * 60;
+      if(dur < minSec) return;
+      const evStartedAt = ev.startedAt || (Date.now()-dur*1000);
+      // 去重（时间窗口容差）：JS 端与原生端计算 startedAt 的方式不同
+      // （JS 用结束时刻倒推，原生用开始时刻传入），存在毫秒级差异，
+      // 故用 ±3 秒窗口判断是否为同一条记录，避免后台补记导致重复。
+      const dup = state.sessions.some(s=>{
+        if(!s.startedAt || !s.durationSec) return false;
+        const dt = Math.abs(s.startedAt - evStartedAt);
+        const dd = Math.abs(s.durationSec - dur);
+        return dt < 3000 && dd < 3;
+      });
       if(dup) return;
       state.sessions.push({
         id: (ev.id) || (Date.now()+''+Math.random()),
         taskId: ev.taskId || null,
-        startedAt: ev.startedAt || (Date.now()-dur*1000),
+        startedAt: evStartedAt,
         durationSec: dur,
         mode: 'focus',
         skipped: false,
@@ -1746,10 +1846,28 @@ window.__nativeCmd = function(cmd){
   try{ runNativeCommand(cmd); }catch(e){}
 };
 
+// 取消待执行的「自动衔接下一轮」定时器（用户手动暂停/跳过/结束/重置时调用）
+function cancelAutoNext(){
+  if(autoNextTimer){
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
+
 function pauseTimer(){
   state.running = false;
   state.paused = true;
   clearInterval(tickInterval);
+  tickInterval = null;
+  // 暂停时冻结剩余时间（用当前精确剩余覆盖近似值），并清掉 endAt，
+  // 避免恢复时用旧的 endAt 计算导致"立即归零/卡死"。
+  if(state.mode !== 'stopwatch' && state.endAt){
+    const remain = Math.round((state.endAt - Date.now())/1000);
+    state.remaining = remain > 0 ? remain : 0;
+  }
+  state.endAt = 0;
+  cancelAutoNext();
+  persistTimerState();
   updateControls();
   renderDurationCtrl();
   notifyNativeTimer('pause', {});
@@ -1759,6 +1877,7 @@ function resetTimer(){
   state.running = false;
   state.paused = false;
   clearInterval(tickInterval);
+  tickInterval = null;
   if(state.mode === 'stopwatch'){
     state.stopwatchSec = 0;
     state.remaining = 0;
@@ -1766,6 +1885,8 @@ function resetTimer(){
     state.remaining = state.total;
     state.endAt = 0;
   }
+  cancelAutoNext();
+  persistTimerState();
   updateClock();
   updateControls();
   renderDurationCtrl();
@@ -1774,20 +1895,24 @@ function resetTimer(){
 
 function finishTimer(){
   // 提前结束：记录已专注时长
+  cancelAutoNext();
   completeSession(true);
 }
 
 function discardTimer(){
-  // 跳过：不记录，直接结束本轮并进入下一模式
+  // 跳过：不记录，直接结束本轮并进入下一模式（不计入完成的番茄数）
   clearInterval(tickInterval);
+  tickInterval = null;
   state.running = false;
   state.paused = false;
+  cancelAutoNext();
   notifyNativeTimer('cancel', {});
   if(state.mode === 'focus'){
     if(state.modeGroup === 'pomodoro'){
-      // 番茄钟：跳过当前番茄，进入休息（计入轮次，但不算完成记录）
-      state.pomoRound++;
-      setMode((state.pomoRound % 4 === 0) ? 'longbreak' : 'break');
+      // 番茄钟：跳过当前番茄 → 只进短休息。
+      // 跳过不计入 pomoRound，长休息只能靠真正连续完成 4 个番茄触发，
+      // 避免"连续跳过"偷懒也能解锁长休息。
+      setMode('break');
     } else {
       // 专注功能：跳过即重置回本轮时长
       setMode('focus');
@@ -1797,10 +1922,11 @@ function discardTimer(){
     state.remaining = 0;
     setMode('stopwatch');
   } else {
-    // 休息阶段跳过 → 回到专注
+    // 休息阶段跳过 → 回到专注（不改变已完成番茄数）
     if(state.mode === 'longbreak') state.pomoRound = 0;
     setMode('focus');
   }
+  persistTimerState();
   renderStats();
 }
 
@@ -1827,9 +1953,13 @@ function tick(){
 
 function completeSession(skipped){
   clearInterval(tickInterval);
+  tickInterval = null;
   state.running = false;
   state.paused = false;
   state.endAt = 0;
+  cancelAutoNext();
+  // 本轮结束，清除持久化的运行态（进入下一阶段时 setMode/startTimer 会重新持久化）
+  persistTimerState();
   playAlertSound();
   notifyNativeTimer('cancel', {});
 
@@ -1840,7 +1970,8 @@ function completeSession(skipped){
 
   if(state.mode === 'focus'){
     const dur = state.total - state.remaining; // 实际专注秒数
-    if(dur > 0){
+    const minSec = (state.settings.minRecordMin || 0) * 60;
+    if(dur > 0 && dur >= minSec){
       state.sessions.push({
         id: Date.now()+''+Math.random(),
         taskId: state.currentTaskId || null,
@@ -1853,11 +1984,17 @@ function completeSession(skipped){
       save('sessions', state.sessions);
       recordedFocus = true;
       if(!skipped) showEncourage();
+    } else if(dur > 0 && dur < minSec){
+      // 时长不足最短记录要求，不保存但提示
+      showToast(`专注时长不足 ${Math.round(minSec/60)} 分钟，未计入统计`, 2200);
     }
     if(state.modeGroup === 'pomodoro'){
-      // 番茄钟：专注结束进入休息（每4个番茄一次长休息）
-      state.pomoRound++;
-      const nextMode = (state.pomoRound % 4 === 0) ? 'longbreak' : 'break';
+      // 番茄钟：专注结束进入休息。只有"自然完成"（非提前结束/跳过）的番茄才推进轮次，
+      // 每完成 4 个番茄进入一次长休息；提前结束不计入完成数，只进短休息。
+      if(!skipped){
+        state.pomoRound++;
+      }
+      const nextMode = (state.pomoRound > 0 && state.pomoRound % 4 === 0) ? 'longbreak' : 'break';
       setMode(nextMode);
     } else {
       // 专注功能：单次专注结束即停，重置为本轮时长，不自动接休息
@@ -1871,7 +2008,8 @@ function completeSession(skipped){
   } else if(state.mode === 'stopwatch'){
     // 正计时结束：记录为专注（若选了任务且时长>0）
     const dur = state.stopwatchSec;
-    if(dur > 0){
+    const minSec = (state.settings.minRecordMin || 0) * 60;
+    if(dur > 0 && dur >= minSec){
       state.sessions.push({
         id: Date.now()+''+Math.random(),
         taskId: state.currentTaskId || null,
@@ -1883,6 +2021,8 @@ function completeSession(skipped){
       });
       save('sessions', state.sessions);
       recordedFocus = true;
+    } else if(dur > 0 && dur < minSec){
+      showToast(`专注时长不足 ${Math.round(minSec/60)} 分钟，未计入统计`, 2200);
     }
     setMode('stopwatch');
   } else {
@@ -1903,7 +2043,9 @@ function completeSession(skipped){
   // （专注/正计时功能不自动衔接；跳过/提前结束也不自动）
   if(!skipped && state.modeGroup === 'pomodoro' && state.settings.autoNext){
     // 稍作延迟后自动开始，让结束提示音/通知先完成
-    setTimeout(()=>{
+    cancelAutoNext(); // 先清掉可能残留的旧定时器，避免重复衔接
+    autoNextTimer = setTimeout(()=>{
+      autoNextTimer = null;
       if(!state.running && !state.paused){
         startTimer();
       }
@@ -1912,8 +2054,11 @@ function completeSession(skipped){
 }
 
 function updateModePills(){
+  const busy = state.running || state.paused;
   document.querySelectorAll('.mode-pill').forEach(p=>{
     p.classList.toggle('active', p.dataset.func === state.modeGroup);
+    // 计时/暂停中，非当前功能按钮显示禁用态（不可切换）
+    p.classList.toggle('disabled', busy && p.dataset.func !== state.modeGroup);
   });
 }
 
@@ -2434,6 +2579,7 @@ function renderStats(){
   renderCalendar(sessions);
   renderAchievements();
   renderDailyGoal();
+  renderSummary(sessions);
   applyStatsLayout();
 }
 
@@ -2470,6 +2616,54 @@ function renderWeekCompare(sessions){
     </div>
     <div class="wcmp-delta ${up?'up':'down'}">${up?'▲':'▼'} 较上周 ${up?'+':''}${deltaPct}%</div>`;
 }
+
+// 周报/月度总结卡片（本周/本月切换）
+let summaryPeriod = 'week';
+function renderSummary(sessions){
+  const body = document.getElementById('summaryBody');
+  if(!body) return;
+  const ins = calcPeriodInsight(sessions, summaryPeriod);
+  const streak = calcStreak(sessions);
+
+  // 生成人话式洞察文案
+  let insight;
+  if(ins.totalSec === 0){
+    insight = `${ins.label}还没有专注记录，从今天开始完成第一个番茄吧 🍅`;
+  } else {
+    const parts = [];
+    parts.push(`${ins.label}累计专注 <strong>${fmtDur(ins.totalSec)}</strong>`);
+    if(ins.pomoCount>0) parts.push(`完成 <strong>${ins.pomoCount}</strong> 个番茄`);
+    if(ins.activeDays>0) parts.push(`平均每天 <strong>${fmtDur(Math.round(ins.totalSec/ins.activeDays))}</strong>`);
+    let text = parts.join('，') + '。';
+    if(ins.topTasks.length){
+      text += ` 时间主要花在 <strong>${ins.topTasks[0].name}</strong>`;
+      if(ins.topTasks[1]) text += `、${ins.topTasks[1].name}`;
+      text += '。';
+    }
+    if(ins.peakHour) text += ` 专注高峰在 <strong>${ins.peakHour}</strong> 时段。`;
+    insight = text;
+  }
+
+  const chips = `
+    <div class="summary-mini-grid">
+      <div class="summary-chip"><div class="sc-num">${fmtDur(ins.totalSec)}</div><div class="sc-label">${ins.label}总时长</div></div>
+      <div class="summary-chip"><div class="sc-num">${ins.pomoCount}</div><div class="sc-label">番茄数</div></div>
+      <div class="summary-chip"><div class="sc-num">${ins.activeDays}</div><div class="sc-label">专注天数</div></div>
+      <div class="summary-chip"><div class="sc-num">${streak}</div><div class="sc-label">连续天数</div></div>
+    </div>`;
+
+  body.innerHTML = `<div class="summary-insight">${insight}</div>${chips}`;
+}
+
+// 周报/月度 Tab 切换
+document.addEventListener('click', (e)=>{
+  const tab = e.target.closest('.summary-tab');
+  if(!tab) return;
+  document.querySelectorAll('.summary-tab').forEach(t=>t.classList.remove('active'));
+  tab.classList.add('active');
+  summaryPeriod = tab.getAttribute('data-summary');
+  renderSummary(state.sessions.filter(s=>s.mode==='focus'));
+});
 
 function renderCalendar(sessions){
   const grid = document.getElementById('calGrid');
@@ -3213,6 +3407,121 @@ function exportCSV(){
   showToast('已导出 CSV（可用 Excel 打开）');
 }
 
+/* ============ 周报/月度统计洞察 ============ */
+// 计算一段时间范围（本周/本月）的专注统计洞察，供周报卡片和 Markdown 导出复用
+function calcPeriodInsight(sessions, period){
+  const now = new Date();
+  let startTs, endTs, label;
+  if(period === 'week'){
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const day = today.getDay(); // 0=周日
+    const mondayOffset = day===0 ? 6 : day-1;
+    const mon = new Date(today); mon.setDate(today.getDate()-mondayOffset);
+    startTs = mon.getTime();
+    endTs = startTs + 7*24*3600*1000;
+    label = '本周';
+  } else { // month
+    const m1 = new Date(now.getFullYear(), now.getMonth(), 1);
+    startTs = m1.getTime();
+    endTs = new Date(now.getFullYear(), now.getMonth()+1, 1).getTime();
+    label = '本月';
+  }
+  const range = sessions.filter(s=>s.startedAt>=startTs && s.startedAt<endTs);
+  const totalSec = range.reduce((a,s)=>a+s.durationSec, 0);
+  const pomoCount = range.length;
+  const activeDays = new Set(range.map(s=>{
+    const d = new Date(s.startedAt); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+  })).size;
+
+  // 任务分布
+  const taskMap = {};
+  range.forEach(s=>{
+    const t = state.tasks.find(x=>x.id===s.taskId);
+    const name = t ? t.name : '未标注';
+    taskMap[name] = (taskMap[name]||0) + s.durationSec;
+  });
+  const topTasks = Object.entries(taskMap)
+    .sort((a,b)=>b[1]-a[1]).slice(0,3)
+    .map(([n,sec])=>({name:n, sec}));
+
+  // 时段分布（按小时）
+  const hourMap = {};
+  range.forEach(s=>{
+    const h = new Date(s.startedAt).getHours();
+    hourMap[h] = (hourMap[h]||0) + s.durationSec;
+  });
+  let topHour = -1, topHourSec = 0;
+  Object.entries(hourMap).forEach(([h,sec])=>{
+    if(sec>topHourSec){ topHourSec=sec; topHour=+h; }
+  });
+  const peakHour = topHour>=0 ? `${topHour}:00-${topHour+1}:00` : null;
+
+  return { label, startTs, endTs, totalSec, pomoCount, activeDays, topTasks, peakHour, hourMap, taskMap, range };
+}
+
+// 生成周报/月度 Markdown 文本
+function buildReportMarkdown(period){
+  const sessions = state.sessions.filter(s=>s.mode==='focus');
+  const ins = calcPeriodInsight(sessions, period);
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const title = period==='week' ? '本周专注周报' : '本月专注月报';
+
+  // 连续天数
+  const streak = calcStreak(sessions);
+
+  let md = `# ${title}\n\n`;
+  md += `> 生成日期：${dateStr}\n\n`;
+  md += `## 📊 数据概览\n\n`;
+  md += `| 指标 | 数值 |\n|---|---|\n`;
+  md += `| ${ins.label}总专注 | **${fmtDur(ins.totalSec)}** |\n`;
+  md += `| 完成番茄数 | ${ins.pomoCount} 个 |\n`;
+  md += `| 专注天数 | ${ins.activeDays} 天 |\n`;
+  md += `| 当前连续天数 | ${streak} 天 |\n\n`;
+
+  if(ins.topTasks.length){
+    md += `## 🎯 时间花在哪\n\n`;
+    ins.topTasks.forEach((t,i)=>{
+      const pct = ins.totalSec>0 ? Math.round(t.sec/ins.totalSec*100) : 0;
+      md += `${i+1}. **${t.name}** —— ${fmtDur(t.sec)}（占 ${pct}%）\n`;
+    });
+    md += `\n`;
+  }
+
+  if(ins.peakHour){
+    md += `## ⏰ 专注高峰时段\n\n`;
+    md += `你最常专注的时段是 **${ins.peakHour}**，共 ${fmtDur(topHourSecFor(ins))}。\n\n`;
+  }
+
+  if(ins.totalSec===0){
+    md += `## 💡 一点鼓励\n\n`;
+    md += `${ins.label}还没有专注记录，从今天开始完成第一个番茄吧！🍅\n\n`;
+  } else {
+    md += `## 💡 小结\n\n`;
+    md += `- ${ins.label}保持专注 ${fmtDur(ins.totalSec)}，完成 ${ins.pomoCount} 个番茄。\n`;
+    md += ins.activeDays>0 ? `- 平均每天专注 ${fmtDur(Math.round(ins.totalSec/ins.activeDays))}。\n` : '';
+    md += streak>0 ? `- 已连续专注 ${streak} 天，继续保持！\n` : '';
+  }
+
+  return md;
+}
+function topHourSecFor(ins){
+  return ins.hourMap ? Math.max(...Object.values(ins.hourMap)) : 0;
+}
+
+function exportReport(){
+  const sessions = state.sessions.filter(s=>s.mode==='focus');
+  if(sessions.length===0){
+    showToast('暂无专注记录可导出');
+    return;
+  }
+  // 默认导出本周，若有完整月度数据也可选；这里导出本周
+  const md = buildReportMarkdown('week');
+  const ts = new Date().toISOString().slice(0,10);
+  downloadFile(md, `专注周报_${ts}.md`, 'text/markdown;charset=utf-8');
+  showToast('已导出周报 Markdown');
+}
+
 function importData(){
   document.getElementById('importFile').click();
 }
@@ -3293,7 +3602,11 @@ function renderHabits(){
         <div class="habit-streak">🔥 连续 ${streak} 天 · 累计 ${(h.days||[]).length} 天</div>
         <div class="habit-days" style="margin-top:8px">${daysHtml}</div>
       </div>
-      <button class="habit-check ${todayDone?'done':''}" data-id="${h.id}">${todayDone?'✓':''}</button>
+      <div class="habit-actions">
+        <button class="habit-edit" data-id="${h.id}" title="编辑">✎&#xFE0E;</button>
+        <button class="habit-del" data-id="${h.id}" title="删除">✕&#xFE0E;</button>
+        <button class="habit-check ${todayDone?'done':''}" data-id="${h.id}">${todayDone?'✓':''}</button>
+      </div>
     </div>`;
   }).join('');
 }
@@ -3414,6 +3727,9 @@ document.getElementById('historyList').addEventListener('click', (e)=>{
   const del = e.target.closest('.history-del');
   if(del){
     const id = del.dataset.id;
+    const s = state.sessions.find(x=>x.id===id);
+    const label = s ? `「${fmtDur(s.durationSec)} 的专注记录」` : '这条专注记录';
+    if(!confirm(`确定删除 ${label} 吗？\n删除后不可恢复，且会同步到其他设备。`)) return;
     state.sessions = state.sessions.filter(s=>s.id!==id);
     addTombstone('session', id);
     save('sessions', state.sessions);
@@ -3434,11 +3750,27 @@ document.getElementById('historyList').addEventListener('click', (e)=>{
     renderHistory();
   }
 });
-// 导出数据（点击后询问格式）
-document.getElementById('btnExport').addEventListener('click', ()=>{
-  const json = confirm('导出 JSON 备份文件（含全部数据，可导入恢复）？\n\n点「取消」则导出 CSV（Excel 可打开，仅专注记录）。');
-  if(json) exportData();
-  else exportCSV();
+// 导出数据：展开菜单选择格式
+document.getElementById('btnExport').addEventListener('click', (e)=>{
+  e.stopPropagation();
+  const menu = document.getElementById('exportMenu');
+  menu.style.display = menu.style.display==='none' ? 'block' : 'none';
+});
+document.getElementById('exportMenu').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-export]');
+  if(!btn) return;
+  const type = btn.getAttribute('data-export');
+  document.getElementById('exportMenu').style.display = 'none';
+  if(type==='json') exportData();
+  else if(type==='csv') exportCSV();
+  else if(type==='report') exportReport();
+});
+// 点击别处关闭菜单
+document.addEventListener('click', (e)=>{
+  const menu = document.getElementById('exportMenu');
+  if(menu && !document.getElementById('exportWrap').contains(e.target)){
+    menu.style.display = 'none';
+  }
 });
 // 导入数据
 document.getElementById('btnImport').addEventListener('click', importData);
@@ -3525,8 +3857,10 @@ document.getElementById('btnSettings').addEventListener('click', ()=>{
   document.getElementById('rangeBreak').value = state.settings.breakMin;
   document.getElementById('rangeLong').value = state.settings.longMin;
   document.getElementById('toggleAlert').checked = state.settings.alert;
+  document.getElementById('toggleNotify').checked = !!state.settings.notify;
   document.getElementById('toggleAutoNext').checked = !!state.settings.autoNext;
   document.getElementById('inputDailyGoal').value = state.settings.dailyGoal || 0;
+  document.getElementById('selectMinRecord').value = String(state.settings.minRecordMin || 0);
   updateRangeVals();
   document.getElementById('settingsModal').classList.add('show');
 });
@@ -3624,6 +3958,12 @@ document.getElementById('toggleAlert').addEventListener('change', (e)=>{
   save('settings', state.settings);
 });
 
+// 系统通知开关
+document.getElementById('toggleNotify').addEventListener('change', (e)=>{
+  state.settings.notify = e.target.checked;
+  save('settings', state.settings);
+});
+
 // 番茄钟自动循环
 document.getElementById('toggleAutoNext').addEventListener('change', (e)=>{
   state.settings.autoNext = e.target.checked;
@@ -3637,6 +3977,12 @@ document.getElementById('inputDailyGoal').addEventListener('change', (e)=>{
   state.settings.dailyGoal = v;
   save('settings', state.settings);
   renderDailyGoal();
+});
+
+// 最短记录时长
+document.getElementById('selectMinRecord').addEventListener('change', (e)=>{
+  state.settings.minRecordMin = parseInt(e.target.value) || 0;
+  save('settings', state.settings);
 });
 
 // 专注模式（沉浸全屏）
@@ -3654,20 +4000,34 @@ document.getElementById('btnFocusExit').addEventListener('click', ()=>{
 /* ============ 打卡事件 ============ */
 document.getElementById('btnNewHabit').addEventListener('click', ()=>{
   document.getElementById('habitNameInput').value = '';
+  document.getElementById('habitModalTitle').textContent = '新建打卡习惯';
+  delete document.getElementById('habitModal').dataset.editing;
   document.getElementById('habitModal').classList.add('show');
 });
 document.getElementById('btnHabitSave').addEventListener('click', ()=>{
   const name = document.getElementById('habitNameInput').value.trim();
   if(!name) return;
-  state.habits.push({id:Date.now()+''+Math.random(), name, days:[]});
+  const modal = document.getElementById('habitModal');
+  const editingId = modal.dataset.editing;
+  if(editingId){
+    // 编辑模式：修改名称
+    const h = state.habits.find(x=>x.id===editingId);
+    if(h) h.name = name;
+    delete modal.dataset.editing;
+  } else {
+    // 新建模式
+    state.habits.push({id:Date.now()+''+Math.random(), name, days:[]});
+  }
   save('habits', state.habits);
-  document.getElementById('habitModal').classList.remove('show');
+  modal.classList.remove('show');
   renderHabits();
 });
 document.getElementById('btnHabitCancel').addEventListener('click', ()=>{
   document.getElementById('habitModal').classList.remove('show');
+  delete document.getElementById('habitModal').dataset.editing;
 });
 document.getElementById('habitList').addEventListener('click', (e)=>{
+  // 打卡切换
   const btn = e.target.closest('.habit-check');
   if(btn){
     const id = btn.dataset.id;
@@ -3678,6 +4038,31 @@ document.getElementById('habitList').addEventListener('click', (e)=>{
     const idx = h.days.indexOf(key);
     if(idx>=0) h.days.splice(idx,1);
     else h.days.push(key);
+    save('habits', state.habits);
+    renderHabits();
+    return;
+  }
+  // 编辑
+  const edit = e.target.closest('.habit-edit');
+  if(edit){
+    const id = edit.dataset.id;
+    const h = state.habits.find(x=>x.id===id);
+    if(!h) return;
+    document.getElementById('habitNameInput').value = h.name;
+    document.getElementById('habitModalTitle').textContent = '编辑打卡习惯';
+    document.getElementById('habitModal').dataset.editing = id;
+    document.getElementById('habitModal').classList.add('show');
+    return;
+  }
+  // 删除（需确认）
+  const del = e.target.closest('.habit-del');
+  if(del){
+    const id = del.dataset.id;
+    const h = state.habits.find(x=>x.id===id);
+    const label = h ? `「${h.name}」` : '这个习惯';
+    if(!confirm(`确定删除习惯 ${label} 吗？\n删除后其打卡记录也会一并移除，且会同步到其他设备。`)) return;
+    state.habits = state.habits.filter(x=>x.id!==id);
+    addTombstone('habit', id);
     save('habits', state.habits);
     renderHabits();
   }
@@ -3865,6 +4250,8 @@ function mergeStatsLayout(local, remote){
 let pc = null;
 let dc = null;
 let syncConnected = false;
+let syncRole = null;   // 'host' 发起方（等待回执码） | 'joiner' 加入方 | null
+let clipboardWatcher = null; // 发起方剪贴板监听定时器
 
 function getPC(){
   if(!pc){
@@ -3900,6 +4287,7 @@ let recvBuf = {};
 
 // 发起方：生成本机 offer 作为配对码
 function startHost(){
+  syncRole = 'host';
   setSyncStatus('connecting', '正在生成配对码…');
   const p = getPC();
   // 清理旧连接
@@ -3915,13 +4303,43 @@ function startHost(){
       document.getElementById('syncCodeOut').value = code;
       document.getElementById('syncCodeBox').style.display = 'flex';
       document.getElementById('syncAnswerHint').style.display = 'block';
-      setSyncStatus('connecting', '配对码已生成，请发给另一台设备');
+      setSyncStatus('connecting', '配对码已生成并复制，请发给另一台设备');
       // 自动复制
       copyText(code);
+      // 启动剪贴板监听：对方发回验证码后，自动检测并完成连接
+      startClipboardWatch();
     });
   }).catch(e=>{
     setSyncStatus('connecting', '生成失败：'+e.message);
   });
+}
+
+// 发起方：监听剪贴板，自动检测对方回传的「验证码」并完成配对
+function startClipboardWatch(){
+  stopClipboardWatch();
+  let last = '';
+  clipboardWatcher = setInterval(()=>{
+    if(syncConnected || syncRole !== 'host'){ stopClipboardWatch(); return; }
+    // 剪贴板 API 仅 HTTPS/localhost/file 下可用；降级到聚焦时手动读取
+    const read = (cb)=>{
+      if(navigator.clipboard && navigator.clipboard.readText){
+        navigator.clipboard.readText().then(cb).catch(()=>{});
+      }
+    };
+    read((text)=>{
+      if(!text) return;
+      text = text.trim();
+      // 回执码以 base64 开头、长度较长，且与本地配对码不同
+      if(text.length > 100 && text !== last){
+        last = text;
+        acceptAnswer(text);
+      }
+    });
+  }, 1500);
+}
+
+function stopClipboardWatch(){
+  if(clipboardWatcher){ clearInterval(clipboardWatcher); clipboardWatcher = null; }
 }
 
 // 加入方：解析对方 offer，生成 answer
@@ -3930,6 +4348,8 @@ function joinHost(code){
     alert('请先粘贴对方的配对码');
     return;
   }
+  syncRole = 'joiner';
+  stopClipboardWatch();
   setSyncStatus('connecting', '正在连接…');
   const p = getPC();
 
@@ -3953,12 +4373,12 @@ function joinHost(code){
   }).then(answer=>{
     return p.setLocalDescription(answer);
   }).then(()=>{
-    // 生成 answer 码，需要传回发起方
+    // 生成 answer 码（验证码），自动复制，请用户发给发起方
     const payload = JSON.stringify({type:'answer', sdp: p.localDescription.sdp});
     const ansCode = btoa(unescape(encodeURIComponent(payload)));
     document.getElementById('syncAnswerOut').value = ansCode;
     document.getElementById('syncAnswerBox').style.display = 'flex';
-    setSyncStatus('connecting', '已生成回执码，请复制发给对方');
+    setSyncStatus('connecting', '验证码已生成并复制，请发给发起方完成配对');
     copyText(ansCode);
   }).catch(e=>{
     setSyncStatus('connecting', '连接失败：'+e.message);
@@ -3978,7 +4398,7 @@ function copyText(text){
   }
 }
 
-// 发起方接收回执码
+// 发起方接收回执码（验证码）
 function acceptAnswer(code){
   if(!code || !code.trim()) return;
   try{
@@ -3986,6 +4406,8 @@ function acceptAnswer(code){
     const ans = JSON.parse(json);
     if(ans.type === 'answer'){
       getPC().setRemoteDescription({type:'answer', sdp: ans.sdp}).catch(e=>{});
+      // 成功接受，停止剪贴板监听
+      stopClipboardWatch();
     }
   }catch(e){}
 }
@@ -3993,6 +4415,7 @@ function acceptAnswer(code){
 function setupDataChannel(ch){
   ch.onopen = ()=>{
     syncConnected = true;
+    stopClipboardWatch();
     setSyncStatus('online', '已连接，实时同步中');
     // 连接后立即交换快照
     dcSend({t:'snapshot', data: snapshot()});
@@ -4080,7 +4503,8 @@ document.getElementById('btnCopyAnswer').addEventListener('click', ()=>{
 document.getElementById('btnSyncDisconnect').addEventListener('click', ()=>{
   if(dc){ try{dc.close();}catch(e){} }
   if(pc){ try{pc.close();}catch(e){} }
-  dc = null; pc = null; syncConnected = false;
+  dc = null; pc = null; syncConnected = false; syncRole = null;
+  stopClipboardWatch();
   document.getElementById('syncPairInput').value = '';
   document.getElementById('syncCodeOut').value = '';
   document.getElementById('syncAnswerOut').value = '';
@@ -4089,21 +4513,103 @@ document.getElementById('btnSyncDisconnect').addEventListener('click', ()=>{
   document.getElementById('syncAnswerHint').style.display = 'none';
   setSyncStatus('connecting', '未连接');
 });
-// 发起方接收回执码：把对方回执码粘贴到输入框，自动检测并完成连接
+// 输入框监听：粘贴配对码（offer）自动连接；粘贴验证码（answer）自动完成配对
 document.getElementById('syncPairInput').addEventListener('input', (e)=>{
-  const v = e.target.value;
-  // 若当前是发起方且输入的是 answer 回执码，自动接受
-  if(v && v.length > 100){
+  const v = e.target.value.trim();
+  if(!v || v.length <= 100) return;
+  // 若当前是发起方且输入的是 answer 验证码，自动接受
+  if(syncRole === 'host'){
     acceptAnswer(v);
+  } else {
+    // 否则视为粘贴了对方的配对码，自动连接
+    joinHost(v);
   }
 });
+
+/* ============ 计时状态持久化（防止页面重建/后台回收导致计时中断） ============ */
+const TIMER_STATE_KEY = 'timer_runtime';
+
+// 需要持久化的计时运行态字段
+function persistTimerState(){
+  try{
+    const snapshot = {
+      mode: state.mode,
+      modeGroup: state.modeGroup,
+      running: state.running,
+      paused: state.paused,
+      remaining: state.remaining,
+      total: state.total,
+      endAt: state.endAt || 0,
+      startedAt: state.startedAt || 0,
+      currentTotal: state.currentTotal || 0,
+      pomoRound: state.pomoRound,
+      stopwatchSec: state.stopwatchSec,
+      stopwatchStartAt: state.stopwatchStartAt || 0,
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(snapshot));
+  }catch(e){}
+}
+
+// 恢复持久化的计时状态；返回 true 表示恢复了「正在计时」的运行态
+function restoreTimerState(){
+  try{
+    const raw = localStorage.getItem(TIMER_STATE_KEY);
+    if(!raw) return false;
+    const s = JSON.parse(raw);
+    if(!s || typeof s !== 'object') return false;
+
+    state.mode = s.mode || 'focus';
+    state.modeGroup = s.modeGroup || 'focus';
+    state.remaining = (typeof s.remaining === 'number') ? s.remaining : state.total;
+    state.total = (typeof s.total === 'number') ? s.total : getModeSec(state.mode);
+    state.endAt = s.endAt || 0;
+    state.startedAt = s.startedAt || 0;
+    state.currentTotal = s.currentTotal || 0;
+    state.pomoRound = s.pomoRound || 0;
+    state.stopwatchSec = s.stopwatchSec || 0;
+    state.stopwatchStartAt = s.stopwatchStartAt || 0;
+    state.paused = !!s.paused;
+    state.running = !!s.running;
+
+    // 若恢复的计时已自然到期，则不算「正在计时」，交由下方追平逻辑结算
+    if(state.running && state.mode !== 'stopwatch' && state.endAt && state.endAt <= Date.now()){
+      state.running = false;
+      state.paused = false;
+      state.remaining = 0;
+      state.endAt = 0;
+    }
+    return !!state.running || !!state.paused;
+  }catch(e){
+    return false;
+  }
+}
 
 /* ============ 初始化 ============ */
 function init(){
   applyTheme();
   migrateAchievements();
   buildClockDom();
-  setMode('focus');
+
+  // 尝试恢复计时状态（防止从任务栏/通知栏切回时页面重建导致计时重置）
+  const restored = restoreTimerState();
+  if(restored){
+    // 恢复运行态：不重置计时，只刷新 UI
+    updateModePills();
+    updatePomoStrip();
+    updateClock();
+    updateControls();
+    renderDurationCtrl();
+    if(state.running){
+      // 重新建立 tick 循环，并立即用绝对时间戳追平
+      tickInterval = setInterval(tick, 250);
+      tick();
+    }
+  } else {
+    // 无运行态：正常从专注模式开始
+    setMode('focus');
+  }
+
   renderTaskChip();
   renderStats();
   // 补记后台期间由原生层完成的计时（避免丢记录）
